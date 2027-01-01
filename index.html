@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b1747">
+<title>Dansstopp</title>
+<style>
+:root{--bg:#2b1747;--card:#3b2361;--line:#6a4b9c;--ink:#fff8ec;--dim:#cdbbe6;--sun:#ffc93c;--ice:#c9f1ff;--deep:#0d3a57}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:17px/1.45 ui-rounded,"Nunito",system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:max(24px,env(safe-area-inset-top)) 18px 40px}
+h1{font-size:42px;line-height:1;margin:0 0 20px;font-weight:900;letter-spacing:-.02em}
+h2{font-size:18px;margin:0 0 10px}
+section{background:var(--card);border-radius:20px;padding:18px;margin-bottom:14px}
+p{margin:0 0 12px}.dim{color:var(--dim);font-size:15px}
+label{display:block;margin:12px 0 4px}
+input[type=text],select{width:100%;min-height:50px;padding:0 14px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+input[type=range]{width:100%;height:36px;accent-color:var(--sun);margin:0}
+.row{display:flex;justify-content:space-between;gap:10px}.row b{white-space:nowrap}
+.check{display:flex;align-items:center;gap:12px;min-height:46px;margin:4px 0}
+.check input{width:24px;height:24px;accent-color:var(--sun);flex:none}
+button{font:inherit;font-weight:800;min-height:50px;border-radius:14px;border:2px solid var(--line);background:transparent;color:var(--ink);padding:8px 18px;cursor:pointer}
+button.big{width:100%;min-height:68px;font-size:24px;background:var(--sun);color:#35220a;border:0}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--ice);outline-offset:3px}
+code{display:block;word-break:break-all;background:var(--bg);border-radius:10px;padding:10px;margin:6px 0 10px;user-select:all}
+a{color:var(--sun)}
+ol{padding-left:22px;margin:0}li{margin-bottom:12px}
+#msg{background:#ffe1d6;color:#5d1405;border-radius:14px;padding:12px 16px;margin-bottom:14px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+#game{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:max(28px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom));background:var(--sun);color:#35220a}
+#game[data-s=dance]{animation:bg 16s linear infinite}
+#game[data-s=freeze]{background:var(--ice);color:var(--deep)}
+@keyframes bg{0%,100%{background:#ffc93c}25%{background:#ff9a76}50%{background:#ff9ecb}75%{background:#9be38a}}
+#word{font-size:clamp(60px,21vw,150px);font-weight:900;line-height:1;letter-spacing:-.03em}
+#sub{font-size:20px;min-height:30px;margin-top:8px}
+#dancer{width:min(62vw,38dvh);overflow:visible}
+#dancer *{stroke:currentColor;stroke-width:13;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#dancer circle{fill:currentColor}
+#dancer g{transform-box:view-box;animation:wig .55s ease-in-out infinite alternate}
+#body{transform-origin:100px 190px}#la{transform-origin:100px 82px;animation-duration:.4s!important}#ra{transform-origin:100px 82px;animation-duration:.47s!important}
+#ll{transform-origin:100px 132px}#rl{transform-origin:100px 132px;animation-direction:alternate-reverse!important}
+@keyframes wig{from{transform:rotate(-13deg)}to{transform:rotate(13deg)}}
+#game:not([data-s=dance]) #dancer g{animation-play-state:paused}
+#game button{border-color:currentColor;color:inherit}
+#game .btns{justify-content:center;margin:0}
+@media(prefers-reduced-motion:reduce){#game,#dancer g{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Dansstopp</h1>
+<div id="msg" role="alert" hidden></div>
+
+<section id="setup" hidden>
+  <h2>Koppla Spotify (görs en gång)</h2>
+  <ol>
+    <li>Öppna <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotifys utvecklarsida</a>, logga in med ert Premium-konto och skapa en app. Välj <b>Web API</b>.</li>
+    <li>Klistra in den här adressen som <b>Redirect URI</b>:<code id="uri"></code><button id="copy">Kopiera adressen</button></li>
+    <li>Kopiera appens <b>Client ID</b> hit:<input type="text" id="cid" aria-label="Client ID" autocomplete="off" autocapitalize="none" spellcheck="false"></li>
+  </ol>
+  <button class="big" id="login">Logga in med Spotify</button>
+</section>
+
+<div id="menu" hidden>
+  <section>
+    <label for="list" style="margin-top:0">Spellista</label>
+    <select id="list"></select>
+    <div id="linkbox" hidden><label for="link">Länk till spellistan</label><input type="text" id="link" placeholder="https://open.spotify.com/playlist/…" autocomplete="off"></div>
+    <label for="dev">Spela på</label>
+    <select id="dev"></select>
+    <p class="dim" id="nodev" style="margin-top:10px" hidden>Ingen enhet hittades. Öppna Spotify, starta en låt, kom tillbaka och tryck Uppdatera.</p>
+    <div class="btns"><button id="refresh">Uppdatera</button></div>
+  </section>
+  <section>
+    <h2>Musiken spelar</h2>
+    <label class="row" for="m1">Kortast <b></b></label><input type="range" id="m1" min="3" max="90">
+    <label class="row" for="m2">Längst <b></b></label><input type="range" id="m2" min="3" max="90">
+  </section>
+  <section>
+    <h2>Stoppet varar</h2>
+    <label class="check"><input type="checkbox" id="manual">Vänta tills jag trycker</label>
+    <div id="stoplen">
+      <label class="row" for="s1">Kortast <b></b></label><input type="range" id="s1" min="2" max="30">
+      <label class="row" for="s2">Längst <b></b></label><input type="range" id="s2" min="2" max="30">
+    </div>
+    <label class="check"><input type="checkbox" id="next">Byt låt efter varje stopp</label>
+  </section>
+  <button class="big" id="start">Starta dansen</button>
+  <div class="btns"><button id="logout">Logga ut</button></div>
+</div>
+</main>
+
+<div id="game" data-s="wait" hidden>
+  <div aria-live="assertive"><div id="word"></div><div id="sub"></div></div>
+  <svg id="dancer" viewBox="0 0 200 200" aria-hidden="true"><g id="body"><circle cx="100" cy="40" r="19"/><path d="M100 66V132"/><g id="la"><path d="M100 82L62 64L48 28"/></g><g id="ra"><path d="M100 82L140 94L158 62"/></g><g id="ll"><path d="M100 132L74 158L70 192"/></g><g id="rl"><path d="M100 132L130 156L134 192"/></g></g></svg>
+  <div class="btns"><button id="toggle"></button><button id="quit">Avsluta</button></div>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem("ds_"+k)}catch{return null}},set(k,v){try{localStorage.setItem("ds_"+k,v)}catch{}},del(k){try{localStorage.removeItem("ds_"+k)}catch{}}};
+const REDIRECT=location.origin+location.pathname;
+const SCOPE="user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative";
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const say=t=>{$("msg").textContent=t||"";$("msg").hidden=!t;if(t)scrollTo(0,0)};
+
+/* ---------- Inloggning (PKCE, ingen hemlighet i koden) ---------- */
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const rnd=()=>b64(crypto.getRandomValues(new Uint8Array(48)));
+async function login(){
+  const id=$("cid").value.trim();
+  if(!/^[0-9a-f]{32}$/i.test(id))return say("Client ID ska vara 32 tecken, bara siffror och a–f. Kontrollera att hela kom med.");
+  const verifier=rnd(),state=rnd();
+  store.set("cid",id);store.set("ver",verifier);store.set("state",state);
+  const challenge=b64(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
+  location.href="https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:id,response_type:"code",redirect_uri:REDIRECT,scope:SCOPE,state,code_challenge_method:"S256",code_challenge:challenge});
+}
+async function token(params){
+  const r=await fetch("https://accounts.spotify.com/api/token",{method:"POST",body:new URLSearchParams({client_id:store.get("cid"),...params})});
+  if(!r.ok){const e=new Error("Spotify godkände inte inloggningen. Logga in igen.");e.auth=r.status<500;throw e}
+  const t=await r.json();
+  store.set("at",t.access_token);store.set("exp",Date.now()+t.expires_in*1000);
+  if(t.refresh_token)store.set("rt",t.refresh_token);
+}
+let refreshing=null;
+function renew(){return refreshing??=token({grant_type:"refresh_token",refresh_token:store.get("rt")}).finally(()=>refreshing=null)}
+function forget(){["at","rt","exp"].forEach(store.del)}
+
+/* ---------- Spotify ---------- */
+async function api(method,path,body,retried){
+  if(Date.now()>+store.get("exp")-60000)await renew();
+  let r;
+  try{r=await fetch("https://api.spotify.com/v1"+path,{method,headers:{Authorization:"Bearer "+store.get("at"),...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined})}
+  catch{throw new Error("Ingen kontakt med Spotify. Kontrollera nätet.")}
+  if(r.status===401&&!retried){await renew();return api(method,path,body,true)}
+  const text=await r.text();let data=null;try{data=JSON.parse(text)}catch{}
+  if(r.ok)return data;
+  const e=new Error({403:"Spotify sa nej. Det kräver Premium, och kontot måste ha tillgång till er Spotify-app.",404:"Spotify hittar inte enheten eller spellistan. Öppna Spotify, starta en låt och försök igen.",429:"För många anrop till Spotify. Vänta en stund."}[r.status]||"Fel från Spotify ("+r.status+").");
+  e.status=r.status;throw e;
+}
+let device="";
+const q=()=>"?device_id="+encodeURIComponent(device);
+// Spotify svarar 403 om musiken redan är i rätt läge, så kontrollera det innan vi ger upp.
+async function setPlaying(on){
+  try{await api("PUT","/me/player/"+(on?"play":"pause")+q())}
+  catch(e){
+    if(e.status!==403)throw e;
+    const p=await api("GET","/me/player");
+    if(!!p?.is_playing!==on)throw e;
+  }
+}
+const option=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;return o};
+const totals={};
+async function loadLists(){
+  const sel=$("list"),all=[];
+  for(let off=0;off<500;off+=50){
+    const p=await api("GET","/me/playlists?limit=50&offset="+off);
+    all.push(...p.items.filter(Boolean));
+    if(!p.next)break;
+  }
+  const want=store.get("list")||"";
+  sel.replaceChildren(option("","Fortsätt med det som redan är igång"),...all.map(p=>{totals[p.uri]=(p.items||p.tracks)?.total||0;return option(p.uri,p.name||"Namnlös lista")}),option("link","Klistra in en länk …"));
+  sel.value=want;if(sel.selectedIndex<0)sel.value="";
+  $("linkbox").hidden=sel.value!=="link";
+}
+async function loadDevices(){
+  const ds=((await api("GET","/me/player/devices")).devices||[]).filter(d=>d.id&&!d.is_restricted);
+  const pick=ds.find(d=>d.is_active)||ds.find(d=>d.id===store.get("dev"))||ds[0];
+  $("dev").replaceChildren(...ds.map(d=>option(d.id,d.name)));
+  if(pick)$("dev").value=pick.id;
+  $("nodev").hidden=!!ds.length;$("start").disabled=!ds.length;
+}
+async function refresh(){
+  say("");$("refresh").disabled=true;
+  try{await Promise.all([loadLists(),loadDevices()])}catch(e){fail(e)}
+  $("refresh").disabled=false;
+}
+function fail(e){if(e.auth){forget();show()}say(e.message)}
+
+/* ---------- Inställningar ---------- */
+const DEF={m1:10,m2:35,s1:4,s2:8};
+function paint(){
+  for(const k in DEF)document.querySelector(`label[for=${k}] b`).textContent=$(k).value+" sek";
+  $("stoplen").hidden=$("manual").checked;
+}
+for(const k in DEF){
+  $(k).value=store.get(k)||DEF[k];
+  $(k).addEventListener("input",()=>{
+    const a=k[0]+"1",b=k[0]+"2";
+    if(+$(a).value>+$(b).value)$(k===a?b:a).value=$(k).value;
+    store.set(a,$(a).value);store.set(b,$(b).value);paint();
+  });
+}
+for(const k of["manual","next"]){$(k).checked=store.get(k)==="1";$(k).addEventListener("change",()=>{store.set(k,$(k).checked?"1":"0");paint()})}
+$("list").addEventListener("change",()=>{store.set("list",$("list").value);$("linkbox").hidden=$("list").value!=="link"});
+$("dev").addEventListener("change",()=>store.set("dev",$("dev").value));
+
+/* ---------- Leken ---------- */
+const between=p=>{const a=+$(p+"1").value,b=+$(p+"2").value;return(a+Math.random()*(b-a))*1000};
+let round=0,wake=null,poke=null,lock=null;
+function face(s,word,sub,btn){$("game").dataset.s=s;$("word").textContent=word;$("sub").textContent=sub||"";$("toggle").textContent=btn||"";$("toggle").hidden=!btn}
+// Väntar ms (null = tills någon trycker). Knappen avbryter väntan.
+function wait(ms){return new Promise(r=>{let t;poke=()=>{clearTimeout(t);poke=null;r()};if(ms!=null)t=setTimeout(()=>poke&&poke(),ms)})}
+async function stayAwake(){try{lock=await navigator.wakeLock?.request("screen")}catch{}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!$("game").hidden)stayAwake()});
+
+async function begin(){
+  let uri=$("list").value;
+  if(uri==="link"){
+    const m=$("link").value.match(/playlist[/:]([A-Za-z0-9]+)/);
+    if(!m)return say("Det där ser inte ut som en länk till en spellista.");
+    uri="spotify:playlist:"+m[1];
+  }
+  say("");device=$("dev").value;store.set("dev",device);
+  const me=++round;
+  $("game").hidden=false;face("wait","Redo?","Startar musiken …");stayAwake();
+  try{
+    if(uri){
+      const n=totals[uri],body={context_uri:uri};
+      if(n)body.offset={position:Math.floor(Math.random()*n)};
+      await api("PUT","/me/player/play"+q(),body);
+      api("PUT","/me/player/shuffle"+q()+"&state=true").catch(()=>{});
+    }else await setPlaying(true);
+    while(me===round){
+      face("dance","Dansa!","","Stoppa nu");
+      await wait(between("m"));
+      if(me!==round)return;
+      $("toggle").hidden=true;
+      await setPlaying(false);
+      if(me!==round)return;
+      const manual=$("manual").checked;
+      face("freeze","Stopp!","Stå still som en staty",manual?"Fortsätt dansa":"Fortsätt nu");
+      await wait(manual?null:between("s"));
+      if(me!==round)return;
+      $("toggle").hidden=true;
+      if($("next").checked){await api("POST","/me/player/next"+q());await sleep(400);if(me!==round)return}
+      await setPlaying(true);
+    }
+  }catch(e){if(me===round){close();fail(e)}}
+}
+function close(){round++;poke&&poke();$("game").hidden=true;lock?.release?.().catch(()=>{});lock=null}
+async function quit(){close();try{await setPlaying(false)}catch(e){fail(e)}}
+
+/* ---------- Start ---------- */
+function show(){const on=!!store.get("rt");$("setup").hidden=on;$("menu").hidden=!on;if(on)refresh()}
+$("uri").textContent=REDIRECT;$("cid").value=store.get("cid")||"";
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(REDIRECT);$("copy").textContent="Kopierad"}catch{say("Det gick inte att kopiera. Håll fingret på adressen och kopiera den.")}};
+$("login").onclick=login;$("refresh").onclick=refresh;$("start").onclick=begin;$("quit").onclick=quit;
+$("toggle").onclick=()=>poke&&poke();
+$("logout").onclick=()=>{forget();show()};
+paint();
+(async()=>{
+  if(!location.protocol.startsWith("http")||!crypto.subtle){say("Sidan måste ligga på en https-adress för att kunna prata med Spotify.");$("setup").hidden=false;$("login").disabled=true;return}
+  const p=new URLSearchParams(location.search);
+  let err="";
+  if(p.has("code")||p.has("error")){
+    history.replaceState(null,"",REDIRECT);
+    if(p.get("state")!==store.get("state")||!p.has("code"))err="Inloggningen avbröts. Försök igen.";
+    else try{await token({grant_type:"authorization_code",code:p.get("code"),redirect_uri:REDIRECT,code_verifier:store.get("ver")})}catch(e){err=e.message}
+    store.del("ver");store.del("state");
+  }
+  show();if(err)say(err);
+})();
+</script>
+</body>
+</html>
